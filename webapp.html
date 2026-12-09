@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b1d3a">
+  <title>Cougar Turf — Lacrosse Pong</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: "Trebuchet MS", Arial, sans-serif;
+      background: #0b1d3a;
+      color: #f4f7fb;
+    }
+    * { box-sizing: border-box; }
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      padding: 28px 16px;
+      background: radial-gradient(ellipse at 50% 15%, #1d4ed8 0, transparent 55%), #0b1d3a;
+    }
+    .top-nav {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 14px;
+      margin-bottom: 16px;
+      font-size: 0.9rem;
+    }
+    .top-nav a {
+      color: #dbeafe;
+      text-decoration: none;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(219, 234, 254, 0.25);
+    }
+    .top-nav a:hover { background: rgba(255, 255, 255, 0.18); color: #fff; }
+    .game { width: min(100%, 560px); text-align: center; }
+    h1 {
+      margin: 0;
+      font-size: clamp(2.4rem, 9vw, 4rem);
+      letter-spacing: -0.04em;
+      line-height: 1;
+    }
+    .intro { margin: 12px 0 24px; color: #cbd5e1; line-height: 1.5; }
+    .scorebar {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      margin-bottom: 10px;
+      color: #e2e8f0;
+      font-size: 0.9rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+    .scorebar strong { color: #fff; font-variant-numeric: tabular-nums; }
+    .board-wrap {
+      overflow: hidden;
+      border: 2px solid #72a85c;
+      border-radius: 12px;
+      background: #1f5a32;
+      box-shadow: 0 18px 55px #0006, 0 0 0 6px #ffffff08;
+    }
+    canvas { display: block; width: 100%; aspect-ratio: 1; }
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      margin: 18px 0 12px;
+    }
+    button {
+      min-height: 46px;
+      padding: 0 20px;
+      border: 1px solid #60a5fa;
+      border-radius: 8px;
+      background: #1e3a8a;
+      color: #fff;
+      font: inherit;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    button:hover { background: #2563eb; }
+    button:active { transform: translateY(1px); }
+    button:focus-visible { outline: 3px solid #93c5fd; outline-offset: 3px; }
+    #start-button {
+      min-width: 150px;
+      border-color: #fff;
+      background: #fff;
+      color: #0b1d3a;
+    }
+    #start-button:hover { background: #dbeafe; }
+    .help { margin: 10px 0 0; color: #b7c5d8; font-size: 0.85rem; line-height: 1.6; }
+    .touch-controls {
+      display: none;
+      justify-content: center;
+      gap: 10px;
+      margin: 20px auto 0;
+    }
+    .touch-controls button {
+      min-width: 88px;
+      min-height: 52px;
+      padding: 0 12px;
+      touch-action: none;
+      user-select: none;
+    }
+    @media (pointer: coarse) { .touch-controls { display: flex; } }
+    @media (max-width: 420px) {
+      body { padding: 22px 14px; }
+      .intro { margin-bottom: 18px; }
+      .controls { gap: 8px; }
+      .controls button { padding: 0 14px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="game">
+    <nav class="top-nav" aria-label="Site navigation">
+      <a href="fromscratch.html">&larr; Back to Lacrosse Page</a>
+      <a href="index.html">Portfolio &amp; Résumé</a>
+    </nav>
+    <h1>Cougar Turf</h1>
+    <p class="intro">Move your lacrosse stick to return the ball, score in the opponent's goal, and defend your own. First to five goals wins.</p>
+    <div class="scorebar" aria-label="Match score">
+      <span>Cougars <strong id="player-score">0</strong></span>
+      <span>Opponent <strong id="opponent-score">0</strong></span>
+    </div>
+    <div class="board-wrap">
+      <canvas id="board" width="480" height="480" role="img" aria-label="Lacrosse Pong match">
+        Your browser does not support the canvas element.
+      </canvas>
+    </div>
+    <div class="controls">
+      <button id="start-button" type="button">Start match</button>
+      <button id="pause-button" type="button" disabled>Pause</button>
+    </div>
+    <p id="message" class="help" aria-live="polite">Use Up/Down or W/S to move your stick. Press Space to pause.</p>
+    <div class="touch-controls" aria-label="Touch stick controls">
+      <button type="button" data-move="up" aria-label="Move stick up">&uarr; Up</button>
+      <button type="button" data-move="down" aria-label="Move stick down">&darr; Down</button>
+    </div>
+  </main>
+  <script>
+    (() => {
+      const canvas = document.querySelector("#board");
+      const context = canvas.getContext("2d");
+      const playerScoreElement = document.querySelector("#player-score");
+      const opponentScoreElement = document.querySelector("#opponent-score");
+      const messageElement = document.querySelector("#message");
+      const startButton = document.querySelector("#start-button");
+      const pauseButton = document.querySelector("#pause-button");
+
+      const width = canvas.width;
+      const height = canvas.height;
+      const goalHeight = 126;
+      const stickHeight = 82;
+      const stickWidth = 22;
+      const ballRadius = 9;
+      const winningScore = 5;
+      const playerX = 46;
+      const opponentX = width - playerX;
+      const keysDown = new Set();
+      const player = { y: height / 2, score: 0 };
+      const opponent = { y: height / 2, score: 0 };
+      const ball = { x: width / 2, y: height / 2, vx: 0.3, vy: 0.12, speed: 0.32 };
+      let state = "ready";
+      let playerMove = 0;
+      let previousTime = 0;
+
+      function serve(direction) {
+        ball.x = width / 2;
+        ball.y = height / 2;
+        ball.speed = 0.32;
+        const angle = (Math.random() * 0.7) - 0.35;
+        ball.vx = direction * ball.speed * Math.cos(angle);
+        ball.vy = ball.speed * Math.sin(angle);
+      }
+
+      function resetMatch() {
+        player.score = 0;
+        opponent.score = 0;
+        player.y = height / 2;
+        opponent.y = height / 2;
+        playerScoreElement.textContent = player.score;
+        opponentScoreElement.textContent = opponent.score;
+        playerMove = 0;
+        keysDown.clear();
+        serve(Math.random() < 0.5 ? -1 : 1);
+        draw();
+      }
+
+      function drawField() {
+        context.fillStyle = "#1f5a32";
+        context.fillRect(0, 0, width, height);
+
+        context.strokeStyle = "#d9edcf99";
+        context.lineWidth = 2;
+        context.strokeRect(10, 10, width - 20, height - 20);
+        context.beginPath();
+        context.moveTo(width / 2, 10);
+        context.lineTo(width / 2, height - 10);
+        context.stroke();
+        context.beginPath();
+        context.arc(width / 2, height / 2, 54, 0, Math.PI * 2);
+        context.stroke();
+
+        const goalTop = (height - goalHeight) / 2;
+        const goalBottom = goalTop + goalHeight;
+        [0, width].forEach((goalX, index) => {
+          const creaseX = index === 0 ? 24 : width - 24;
+          context.strokeStyle = "#d9edcf99";
+          context.beginPath();
+          context.arc(
+            creaseX,
+            height / 2,
+            34,
+            index === 0 ? -Math.PI / 2 : Math.PI / 2,
+            index === 0 ? Math.PI / 2 : 3 * Math.PI / 2
+          );
+          context.stroke();
+
+          context.strokeStyle = "#ffd84d";
+          context.lineWidth = 4;
+          context.beginPath();
+          context.moveTo(goalX === 0 ? 2 : width - 2, goalTop);
+          context.lineTo(goalX === 0 ? 2 : width - 2, goalBottom);
+          context.stroke();
+          context.lineWidth = 1;
+          context.strokeStyle = "#ffd84d66";
+          for (let y = goalTop + 12; y < goalBottom; y += 12) {
+            context.beginPath();
+            context.moveTo(goalX === 0 ? 2 : width - 2, y);
+            context.lineTo(goalX === 0 ? 16 : width - 16, y);
+            context.stroke();
+          }
+        });
+      }
+
+      function drawBall() {
+        context.fillStyle = "#ffd84d";
+        context.strokeStyle = "#fff2a6";
+        context.lineWidth = 2;
+        context.beginPath();
+        context.arc(ball.x, ball.y, ballRadius, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.strokeStyle = "#e0b91f";
+        context.lineWidth = 1;
+        context.beginPath();
+        context.moveTo(ball.x - 5, ball.y - 5);
+        context.lineTo(ball.x + 5, ball.y + 5);
+        context.moveTo(ball.x + 5, ball.y - 5);
+        context.lineTo(ball.x - 5, ball.y + 5);
+        context.stroke();
+      }
+
+      function drawLacrosseStick(x, y, color, facesRight) {
+        context.save();
+        context.translate(x, y);
+        context.strokeStyle = color;
+        context.lineWidth = 4;
+        context.lineCap = "round";
+        context.beginPath();
+        context.moveTo(facesRight ? 4 : -4, 17);
+        context.lineTo(facesRight ? -2 : 2, 60);
+        context.stroke();
+
+        context.lineWidth = 3;
+        context.beginPath();
+        context.ellipse(0, 0, 13, 30, 0, 0, Math.PI * 2);
+        context.stroke();
+
+        context.lineWidth = 1;
+        for (let yOffset = -20; yOffset <= 20; yOffset += 10) {
+          context.beginPath();
+          context.moveTo(-10, yOffset);
+          context.lineTo(10, yOffset + 5);
+          context.moveTo(10, yOffset);
+          context.lineTo(-10, yOffset + 5);
+          context.stroke();
+        }
+        context.restore();
+      }
+
+      function draw() {
+        drawField();
+        drawLacrosseStick(playerX, player.y, "#75b5ff", true);
+        drawLacrosseStick(opponentX, opponent.y, "#f4f7fb", false);
+        drawBall();
+
+        if (state !== "running") {
+          context.fillStyle = "#0b1d3ab8";
+          context.fillRect(0, 0, width, height);
+          context.textAlign = "center";
+          context.textBaseline = "middle";
+          context.fillStyle = "#fff";
+          context.font = "700 30px Trebuchet MS, Arial, sans-serif";
+          const title = state === "ready" ? "Faceoff!" : state === "paused" ? "Match paused" :
+            player.score >= winningScore ? "Cougars win!" : "Opponent wins!";
+          context.fillText(title, width / 2, height / 2 - 14);
+          context.fillStyle = "#dbeafe";
+          context.font = "16px Trebuchet MS, Arial, sans-serif";
+          context.fillText(
+            state === "ready" ? "Press Start Match to play" :
+              state === "paused" ? "Press Space or Resume" :
+              `Final score: ${player.score}–${opponent.score}`,
+            width / 2,
+            height / 2 + 22
+          );
+        }
+      }
+
+      function scoreGoal(scorer) {
+        const scoringPlayer = scorer === "player" ? player : opponent;
+        scoringPlayer.score += 1;
+        playerScoreElement.textContent = player.score;
+        opponentScoreElement.textContent = opponent.score;
+
+        if (scoringPlayer.score >= winningScore) {
+          state = "over";
+          pauseButton.disabled = true;
+          messageElement.textContent = scorer === "player"
+            ? "Goal! The Cougars win the match."
+            : "The opponent scores and wins the match.";
+        } else {
+          messageElement.textContent = scorer === "player"
+            ? `Goal for the Cougars! ${player.score}–${opponent.score}.`
+            : `Opponent goal. ${player.score}–${opponent.score}.`;
+          serve(scorer === "player" ? -1 : 1);
+        }
+        draw();
+      }
+
+      function bounceOffStick(stick, direction) {
+        const offset = Math.max(-1, Math.min(1, (ball.y - stick.y) / (stickHeight / 2)));
+        ball.speed = Math.min(ball.speed + 0.025, 0.58);
+        const angle = offset * 1.05;
+        ball.vx = direction * ball.speed * Math.cos(angle);
+        ball.vy = ball.speed * Math.sin(angle);
+      }
+
+      function update(delta) {
+        if (state !== "running") return;
+        const playerSpeed = 0.34;
+        const opponentSpeed = 0.23;
+        const halfStick = stickHeight / 2;
+        playerMove = (keysDown.has("up") ? -1 : 0) + (keysDown.has("down") ? 1 : 0);
+        player.y = Math.max(halfStick + 8, Math.min(height - halfStick - 8, player.y + playerMove * playerSpeed * delta));
+
+        const opponentTarget = ball.vx > 0 ? ball.y : height / 2;
+        const opponentDelta = opponentTarget - opponent.y;
+        opponent.y += Math.sign(opponentDelta) * Math.min(Math.abs(opponentDelta), opponentSpeed * delta);
+        opponent.y = Math.max(halfStick + 8, Math.min(height - halfStick - 8, opponent.y));
+
+        ball.x += ball.vx * delta;
+        ball.y += ball.vy * delta;
+        if (ball.y - ballRadius < 10 || ball.y + ballRadius > height - 10) {
+          ball.vy *= -1;
+          ball.y = Math.max(ballRadius + 10, Math.min(height - ballRadius - 10, ball.y));
+        }
+
+        if (ball.vx < 0 && ball.x - ballRadius <= playerX + stickWidth / 2 &&
+            ball.x > playerX && Math.abs(ball.y - player.y) <= halfStick + ballRadius) {
+          ball.x = playerX + stickWidth / 2 + ballRadius;
+          bounceOffStick(player, 1);
+        } else if (ball.vx > 0 && ball.x + ballRadius >= opponentX - stickWidth / 2 &&
+            ball.x < opponentX && Math.abs(ball.y - opponent.y) <= halfStick + ballRadius) {
+          ball.x = opponentX - stickWidth / 2 - ballRadius;
+          bounceOffStick(opponent, -1);
+        }
+
+        const goalTop = (height - goalHeight) / 2;
+        const inGoalMouth = ball.y >= goalTop && ball.y <= goalTop + goalHeight;
+        if (ball.x + ballRadius < 0) {
+          if (inGoalMouth) scoreGoal("opponent");
+          else { ball.x = ballRadius; ball.vx = Math.abs(ball.vx); }
+        } else if (ball.x - ballRadius > width) {
+          if (inGoalMouth) scoreGoal("player");
+          else { ball.x = width - ballRadius; ball.vx = -Math.abs(ball.vx); }
+        }
+      }
+
+      function startMatch() {
+        resetMatch();
+        state = "running";
+        startButton.textContent = "Restart match";
+        pauseButton.disabled = false;
+        pauseButton.textContent = "Pause";
+        messageElement.textContent = "Use Up/Down or W/S to move your stick. Press Space to pause.";
+        draw();
+      }
+
+      function togglePause() {
+        if (state === "running") {
+          state = "paused";
+          pauseButton.textContent = "Resume";
+          messageElement.textContent = "Match paused. Press Space or Resume to continue.";
+        } else if (state === "paused") {
+          state = "running";
+          pauseButton.textContent = "Pause";
+          messageElement.textContent = "Use Up/Down or W/S to move your stick. Press Space to pause.";
+        } else return;
+        draw();
+      }
+
+      function setMovement(key, isDown) {
+        if (isDown) keysDown.add(key);
+        else keysDown.delete(key);
+      }
+
+      document.addEventListener("keydown", (event) => {
+        const key = event.key.toLowerCase();
+        if (event.key === "ArrowUp" || key === "w") {
+          event.preventDefault();
+          setMovement("up", true);
+        } else if (event.key === "ArrowDown" || key === "s") {
+          event.preventDefault();
+          setMovement("down", true);
+        } else if (event.code === "Space") {
+          event.preventDefault();
+          if (state === "ready" || state === "over") startMatch();
+          else togglePause();
+        } else if (key === "r") startMatch();
+      });
+
+      document.addEventListener("keyup", (event) => {
+        const key = event.key.toLowerCase();
+        if (event.key === "ArrowUp" || key === "w") setMovement("up", false);
+        if (event.key === "ArrowDown" || key === "s") setMovement("down", false);
+      });
+      window.addEventListener("blur", () => keysDown.clear());
+      document.querySelectorAll("[data-move]").forEach((button) => {
+        const direction = button.dataset.move;
+        button.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          setMovement(direction, true);
+        });
+        ["pointerup", "pointercancel", "pointerleave"].forEach((eventName) => {
+          button.addEventListener(eventName, () => setMovement(direction, false));
+        });
+      });
+      startButton.addEventListener("click", startMatch);
+      pauseButton.addEventListener("click", togglePause);
+
+      function frame(timestamp) {
+        const delta = previousTime ? Math.min(timestamp - previousTime, 32) : 16;
+        previousTime = timestamp;
+        update(delta);
+        draw();
+        window.requestAnimationFrame(frame);
+      }
+
+      resetMatch();
+      window.requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
